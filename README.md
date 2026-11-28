@@ -270,6 +270,7 @@ A translation is wrong, a bubble was missed, or a box sits badly? Open the page,
 open the reading options (**☰**) → **Manga Translate** → **Edit translation**. The page opens in the
 editor: the page with its boxes on one side, the texts on the other. Close it and you're back in
 the reader, with your changes on the page. It needs MangaVibe 2.0.0 or newer, and an admin account.
+It has MangaVibe's own buttons and dialogs, and follows its light or dark theme.
 
 - **Change the text:** every box has a card with the **Japanese (as read)** and the **Translation**.
   Type in either. **Translate** translates the Japanese again (after you fixed a misread letter, for

@@ -50,7 +50,7 @@ except ImportError:  # MangaVibe before it had one, or try_pages.py
 HAS_EDITOR = API_VERSION >= 7  # a plugin's own API and script: MangaVibe 2.0.0
 EDIT_LABEL = "Edit translation"  # the reader's button that opens the editor (the script looks for it)
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 DATA_VERSION = 1          # the format of what is saved per page
 SEND_WIDTH = 1600         # pages are shrunk to this width before they go to the PC
 OFFLINE_RETRY = 15        # seconds between tries while the PC can't be reached
@@ -1485,48 +1485,45 @@ def make_router():
 # --- the editor: how it looks ---------------------------------------------------------------------------
 
 EDITOR_CSS = """
+/* The buttons, fields and dialogs are MangaVibe's UI kit (.btn, .icon-btn, .modal; docs/UI-KIT.md in
+   MangaVibe), and the colours its tokens, so the editor follows the owner's theme and custom.css. All
+   of them were in MangaVibe already at 2.0.0, the oldest the editor runs on; the colours after each
+   token are only there in case one is missing. */
 #mte {
   position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-  background: #101114; color: #eceef2; color-scheme: dark; font: 14px/1.4 system-ui, sans-serif;
-  --mte-line: #2b303b; --mte-card: #1a1c22; --mte-accent: var(--accent, #ff7a59);
+  background: var(--bg, #101114); color: var(--text, #eceef2); font-size: 14px; line-height: 1.4;
+  --mte-line: var(--border, #2b303b); --mte-card: var(--surface, #1a1c22); --mte-muted: var(--muted, #979eab);
+  --mte-accent: var(--accent, #ff7a59);
 }
 #mte[hidden], #mte [hidden] { display: none; }
-#mte button, #mte select, #mte input, #mte textarea { font: inherit; color: inherit; }
-#mte button, #mte select {
-  min-height: 32px; padding: 4px 10px; background: var(--mte-card); border: 1px solid var(--mte-line);
-  border-radius: 8px; cursor: pointer;
-}
-#mte button:hover { border-color: #596072; }
-#mte button:disabled { opacity: .45; cursor: default; }
-#mte button.on { border-color: var(--mte-accent); color: var(--mte-accent); }
-#mte button.mte-primary { background: var(--mte-accent); border-color: var(--mte-accent); color: var(--accent-text, #1d0d07); font-weight: 600; }
-#mte :focus-visible { outline: 2px solid var(--mte-accent); outline-offset: 1px; }
+#mte .ic { display: block; flex: none; width: 16px; height: 16px; }
+#mte .icon-btn .ic { width: 17px; height: 17px; }
+#mte .icon-btn { display: inline-grid; place-items: center; padding: 0; }
+#mte select, #mte .mte-head input { height: var(--control-height-small, 32px); }
 .mte-top, .mte-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--mte-line); }
 .mte-top { padding-left: 14px; }
-.mte-title { font-size: 15px; }
-#mte button svg { display: block; flex: none; }
-#mte button:has(> svg) { display: inline-flex; align-items: center; gap: 6px; }
-#mte button.mte-icon { justify-content: center; width: 32px; padding: 0; }
-#mte .mte-top button { background: transparent; border-color: transparent; }
-#mte .mte-top button:hover { background: var(--mte-card); }
+.mte-title { font-family: var(--font-display, inherit); font-size: 16px; }
 .mte-pages {
   display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 10px;
   border-top: 1px solid var(--mte-line); font-variant-numeric: tabular-nums;
 }
-.mte-ask > .mte-keys { width: 100%; max-width: 460px; max-height: 100%; overflow: auto; }
+/* the kit's dialogs (.modal), over the editor */
+#mte .modal p { margin: 0 0 14px; }
+#mte .mte-keys { --dialog-width: 480px; }
+#mte [data-r="ask"] { --dialog-width: 440px; }
 .mte-keys table { width: 100%; border-collapse: collapse; }
-.mte-keys th { padding: 12px 0 4px; color: #979eab; font-size: 12px; font-weight: 600; text-align: left; }
+.mte-keys th { padding: 12px 0 4px; color: var(--mte-muted); font-size: 12px; font-weight: 600; text-align: left; }
 .mte-keys td { padding: 4px 0; vertical-align: top; }
-.mte-keys td:first-child { padding-right: 14px; white-space: nowrap; }
+.mte-keys td:first-child { width: 1%; padding-right: 18px; white-space: nowrap; }
 .mte-keys kbd {
-  display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid #3a4050; border-bottom-width: 2px;
-  border-radius: 6px; background: #0d0e11; font: 12px/18px system-ui, sans-serif; text-align: center;
+  display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--mte-line); border-bottom-width: 2px;
+  border-radius: 6px; background: var(--surface2, #0d0e11); font-family: inherit; font-size: 12px; line-height: 18px; text-align: center;
 }
 .mte-space { flex: 1; }
 .mte-main { flex: 1; display: flex; min-height: 0; }
 .mte-work { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.mte-hint { padding: 5px 12px; color: #979eab; font-size: 12px; }
+.mte-hint { padding: 5px 12px; color: var(--mte-muted); font-size: 12px; }
 .mte-stage { flex: 1; display: flex; overflow: auto; padding: 14px; background: #000; }
 .mte-page { position: relative; flex: none; margin: auto; }
 .mte-page > img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
@@ -1579,36 +1576,31 @@ EDITOR_CSS = """
 .mte-notice { margin: 10px 10px 0; padding: 10px; border: 1px solid var(--mte-line); border-radius: 10px; background: var(--mte-card); }
 .mte-notice button { margin-top: 8px; }
 .mte-list { flex: 1; overflow: auto; padding: 10px; }
-.mte-none { color: #979eab; }
+.mte-none { color: var(--mte-muted); }
 .mte-card { margin-bottom: 10px; padding: 10px; border: 1px solid var(--mte-line); border-radius: 10px; background: var(--mte-card); }
 .mte-card.sel { border-color: var(--mte-accent); }
 .mte-card.hid .mte-n { text-decoration: line-through; }
-.mte-card .mte-n { position: static; display: inline-block; background: #343946; }
-.mte-card.sel .mte-n { background: var(--mte-accent); color: #1d0d07; }
+.mte-card .mte-n { position: static; display: inline-block; background: var(--surface3, var(--surface2, #343946)); color: inherit; }
+.mte-card.sel .mte-n { background: var(--mte-accent); color: var(--accent-text, #1d0d07); }
 .mte-head, .mte-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mte-head { margin-bottom: 6px; }
 .mte-head input { flex: 1; min-width: 60px; }
 .mte-row { margin-top: 6px; }
-.mte-card label { display: block; margin-top: 6px; color: #979eab; font-size: 12px; }
-#mte textarea, #mte input[type="text"] {
-  display: block; width: 100%; padding: 6px 8px; background: #0d0e11; border: 1px solid var(--mte-line); border-radius: 8px;
-  color: #eceef2; font-size: 14px;
-}
-#mte textarea { resize: vertical; }
-.mte-romaji { margin-top: 4px; padding: 0 2px; color: #c9cfda; font-size: 13px; font-style: italic; user-select: text; }
+.mte-card label { display: block; margin-top: 6px; color: var(--mte-muted); font-size: 12px; }
+#mte textarea, #mte input[type="text"] { display: block; width: 100%; font-size: 14px; }
+#mte textarea { padding: 6px 10px; resize: vertical; }
+.mte-romaji { margin-top: 4px; padding: 0 2px; color: var(--mte-muted); font-size: 13px; font-style: italic; user-select: text; }
 .mte-romaji.mte-none { font-style: normal; font-size: 12px; }
 .mte-style { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--mte-line); }
-.mte-lab { width: 44px; color: #979eab; font-size: 12px; }
+.mte-lab { width: 44px; color: var(--mte-muted); font-size: 12px; }
 .mte-style input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--mte-accent); }
 .mte-style output { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
-#mte button.mte-sw { width: 26px; min-height: 26px; padding: 0; border-radius: 50%; }
-#mte button.mte-sw.on { box-shadow: 0 0 0 2px var(--mte-accent); }
+/* the colours to pick: round swatches (not kit buttons: the colour is the button) */
+.mte-sw { flex: none; width: 26px; height: 26px; padding: 0; border: 1px solid var(--mte-line); border-radius: 50%; cursor: pointer; }
+.mte-sw.on { box-shadow: 0 0 0 2px var(--mte-accent); }
 /* "no background": stripes (over the colour the button gets in its style attribute) */
-#mte button.mte-sw[data-v="none"] { background: repeating-linear-gradient(45deg, #777 0 4px, #222 4px 8px) !important; }
+.mte-sw[data-v="none"] { background: repeating-linear-gradient(45deg, #777 0 4px, #222 4px 8px) !important; }
 .mte-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px; border-top: 1px solid var(--mte-line); }
-.mte-ask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .6); }
-.mte-ask > div { max-width: 360px; padding: 16px; border: 1px solid var(--mte-line); border-radius: 12px; background: var(--mte-card); }
-.mte-ask p { margin: 0 0 12px; }
 @media (max-width: 820px) {
   .mte-main { flex-direction: column; }
   .mte-side { width: auto; height: 46%; border-left: 0; border-top: 1px solid var(--mte-line); }
@@ -1634,7 +1626,12 @@ window.__mangaTranslateEditor = true;
 
 const PID = "manga-translate", LABEL = "__EDIT_LABEL__", API = `/api/plugins/${PID}/api`;
 const MIN = 0.012;  // smallest box side, as a fraction of the page
-const svg = (body) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+/* the app's own confirm dialog (MangaVibe.confirm / ask: Plugin API 39), and its x-dialog for dialogs the
+   editor shows (focus, the rest of the page out of reach: API 31-32). Before them: the browser's
+   confirm() and the editor's own question */
+const ASK = typeof MangaVibe.ask === "function" && typeof MangaVibe.confirm === "function";
+const DIALOG = !!MangaVibe.kit?.get?.("dialog");
+const svg = (body) => `<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICON = {
   close: svg(`<path d="M6 6l12 12M18 6L6 18"/>`),
@@ -1672,7 +1669,7 @@ const HINTS = {
   scan: "Drag around Japanese text on the page: it is read and translated.",
 };
 const E = { root: null, book: 0, page: 0, pages: 0, info: null, blocks: [], sel: -1, tool: "move",
-  dirty: false, changed: false, undo: [], zoom: 1, drag: null, poll: 0, pending: [], focusSnap: null,
+  dirty: false, changed: false, undo: [], zoom: 1, drag: null, poll: 0, pending: [], focusSnap: null, asking: false,
   romaji: new Map(), romajiNote: "", romajiBusy: false, romajiTimer: 0 };
 const busy = new WeakSet();  // blocks waiting for the PC ("Read again", "Translate")
 
@@ -1733,7 +1730,7 @@ async function open(at) {
   build();
   Object.assign(E, { info: null, blocks: [], sel: -1, dirty: false, changed: false, undo: [], zoom: 1, pending: [],
     romajiNote: "" });
-  q('[data-r="ask"]').hidden = q('[data-r="keys"]').hidden = true;
+  for (const el of E.root.querySelectorAll(".modal")) el.hidden = true;
   E.root.hidden = false;
   await load(at.book, at.page);
 }
@@ -1749,48 +1746,49 @@ function build() {
     <div class="mte-top">
       <b class="mte-title">Edit translation</b>
       <span class="mte-space"></span>
-      <button data-a="keys" title="Keyboard and mouse shortcuts (?)">${ICON.keys}<span>Shortcuts</span></button>
-      <button data-a="close" class="mte-icon" title="Close the editor (Esc)" aria-label="Close the editor">${ICON.close}</button>
+      <button data-a="keys" class="btn small" title="Keyboard and mouse shortcuts (?)">${ICON.keys}<span>Shortcuts</span></button>
+      <button data-a="close" class="icon-btn" title="Close the editor (Esc)" aria-label="Close the editor">${ICON.close}</button>
     </div>
     <div class="mte-main">
       <section class="mte-work">
         <div class="mte-tools">
-          <button data-tool="move">Move</button>
-          <button data-tool="text" title="Draw a text box of your own (or Shift + click on the page)">+ Text box</button>
-          <button data-tool="scan" title="Mark text that wasn't found: it is read and translated (or Ctrl + drag on the page)">Scan text</button>
+          <button data-tool="move" class="btn small">Move</button>
+          <button data-tool="text" class="btn small" title="Draw a text box of your own (or Shift + click on the page)">+ Text box</button>
+          <button data-tool="scan" class="btn small" title="Mark text that wasn't found: it is read and translated (or Ctrl + drag on the page)">Scan text</button>
           <span class="mte-space"></span>
-          <button data-a="boxes" title="See the page without the boxes (H)">Hide boxes</button>
-          <button data-a="zoomout" class="mte-icon" title="Zoom out (−)" aria-label="Zoom out">${ICON.minus}</button>
-          <button data-a="fit" title="Fit the page to the space (0)">Fit</button>
-          <button data-a="zoomin" class="mte-icon" title="Zoom in (+)" aria-label="Zoom in">${ICON.plus}</button>
+          <button data-a="boxes" class="btn small" title="See the page without the boxes (H)">Hide boxes</button>
+          <button data-a="zoomout" class="icon-btn" title="Zoom out (−)" aria-label="Zoom out">${ICON.minus}</button>
+          <button data-a="fit" class="btn small" title="Fit the page to the space (0)">Fit</button>
+          <button data-a="zoomin" class="icon-btn" title="Zoom in (+)" aria-label="Zoom in">${ICON.plus}</button>
         </div>
         <div class="mte-hint" data-r="hint"></div>
         <div class="mte-stage"><div class="mte-page"><img alt="The page"><div class="mte-layer"></div></div></div>
         <div class="mte-pages">
-          <button data-a="prev" class="mte-icon" title="Previous page (Shift + ←)" aria-label="Previous page">${ICON.left}</button>
+          <button data-a="prev" class="icon-btn" title="Previous page (Shift + ←)" aria-label="Previous page">${ICON.left}</button>
           <span data-r="pageno"></span>
-          <button data-a="next" class="mte-icon" title="Next page (Shift + →)" aria-label="Next page">${ICON.right}</button>
+          <button data-a="next" class="icon-btn" title="Next page (Shift + →)" aria-label="Next page">${ICON.right}</button>
         </div>
       </section>
       <aside class="mte-side" aria-label="The texts of this page">
         <div class="mte-notice" data-r="notice" hidden></div>
         <div class="mte-list" data-r="list"></div>
         <div class="mte-foot">
-          <button data-a="reset" title="Throw away this page's translation and your changes to it, and translate it again">Translate this page again</button>
+          <button data-a="reset" class="btn small" title="Throw away this page's translation and your changes to it, and translate it again">Translate this page again</button>
           <span class="mte-space"></span>
-          <button data-a="undo" title="Undo (Ctrl+Z)">Undo</button>
-          <button data-a="save" class="mte-primary" title="Save (Ctrl+S)">Save</button>
+          <button data-a="undo" class="btn small" title="Undo (Ctrl+Z)">Undo</button>
+          <button data-a="save" class="btn small primary" title="Save (Ctrl+S)">Save</button>
         </div>
       </aside>
     </div>
-    <div class="mte-ask" data-r="ask" hidden><div role="alertdialog" aria-label="Unsaved changes">
-      <p>This page has changes that aren't saved.</p>
-      <div class="mte-row"><button data-a="saveclose" class="mte-primary">Save and close</button>
-        <button data-a="discard">Discard</button><button data-a="stay">Keep editing</button></div>
-    </div></div>
-    <div class="mte-ask" data-r="keys" hidden><div class="mte-keys" role="dialog" aria-label="Shortcuts">
-      <div class="mte-head"><b>Shortcuts</b><span class="mte-space"></span>
-        <button data-a="keys" class="mte-icon" title="Close (Esc)" aria-label="Close">${ICON.close}</button></div>
+    ${ASK ? "" : `<div class="modal" data-r="ask" hidden><div role="alertdialog" aria-labelledby="mte-ask-title" aria-describedby="mte-ask-text">
+      <div class="sheet-head"><b id="mte-ask-title">Save the changes to this page?</b></div>
+      <p id="mte-ask-text">This page has changes that aren't saved.</p>
+      <div class="btn-row"><button data-a="stay" class="btn">Keep editing</button>
+        <button data-a="discard" class="btn danger">Discard</button><button data-a="saveclose" class="btn primary">Save and close</button></div>
+    </div></div>`}
+    <div class="modal mte-keys" data-r="keys" hidden ${DIALOG ? `x-dialog="$el.hidden = true"` : ""}><div role="dialog" aria-label="Shortcuts">
+      <div class="sheet-head"><b>Shortcuts</b><div class="btn-row">
+        <button data-a="keys" class="icon-btn" title="Close (Esc)" aria-label="Close">${ICON.close}</button></div></div>
       <table>${SHORTCUTS.map(([keys, what]) => !what ? `<tr><th colspan="2">${keys}</th></tr>`
         : `<tr><td>${keys.split(" ").map((k, n, all) => (k === "+" && all.length > 1 ? k : `<kbd>${k}</kbd>`)).join(" ")}</td><td>${what}</td></tr>`).join("")}</table>
     </div></div>`;
@@ -1865,8 +1863,24 @@ async function go(step) {
   load(E.book, page);
 }
 
-function close() {
-  if (E.dirty) q(".mte-ask").hidden = false; else finish();
+/* a question in the app's own dialog: while it's up, the editor leaves the keys to it */
+async function asking(question) {
+  E.asking = true;
+  try { return await question(); } finally { E.asking = false; }
+}
+
+async function close() {
+  if (!E.dirty) return finish();
+  if (!ASK) {  // MangaVibe before 39: the editor's own question
+    q('[data-r="ask"]').hidden = false;
+    return q('[data-a="saveclose"]').focus();
+  }
+  const choice = await asking(() => MangaVibe.ask({
+    title: "Save the changes to this page?", text: "This page has changes that aren't saved.", cancel: "Keep editing",
+    buttons: [{ label: "Discard", value: "discard", danger: true }, { label: "Save and close", value: "save" }],
+  }));
+  if (choice === "save") actions.saveclose();
+  else if (choice === "discard") actions.discard();
 }
 
 function finish() {
@@ -1888,7 +1902,12 @@ function refreshReader() {
 }
 
 async function reset() {
-  if (E.info.state === "ready" && !confirm("Translate this page again? Its boxes and your changes to them are replaced.")) return;
+  if (E.info.state === "ready") {
+    const title = "Translate this page again?", text = "Its boxes and your changes to them are replaced.";
+    const yes = ASK ? await asking(() => MangaVibe.confirm({ title, text, confirm: "Translate again", danger: true }))
+      : confirm(`${title} ${text}`);  // MangaVibe before 39: the browser's
+    if (!yes) return;
+  }
   try {
     const info = await api(`/books/${E.book}/pages/${E.page}/reset`, { method: "POST" });
     E.changed = true;
@@ -1940,7 +1959,10 @@ function top() {
   q('[data-a="undo"]').disabled = !E.undo.length;
   q('[data-a="save"]').disabled = !E.dirty;  // lit up: there is something to save
   q('[data-r="hint"]').textContent = HINTS[E.tool];
-  for (const b of E.root.querySelectorAll("[data-tool]")) b.classList.toggle("on", b.dataset.tool === E.tool);
+  for (const b of E.root.querySelectorAll("[data-tool]")) {
+    b.classList.toggle("on", b.dataset.tool === E.tool);
+    b.setAttribute("aria-pressed", b.dataset.tool === E.tool);
+  }
   E.layer.classList.toggle("mte-draw", E.tool !== "move");
   q('[data-a="reset"]').hidden = !E.info || E.info.state !== "ready";
 }
@@ -1951,10 +1973,10 @@ function notice() {
   if (el.hidden) return;
   const asked = E.asked === `${E.book}:${E.page}`;
   el.innerHTML = info.state === "failed"
-    ? `<div>This page couldn't be translated: ${esc(info.message)}</div><button data-a="reset">Try again</button>`
+    ? `<div>This page couldn't be translated: ${esc(info.message)}</div><button data-a="reset" class="btn small">Try again</button>`
     : `<div>${esc(info.message || (asked ? "Translating this page…" : "This page isn't translated yet."))}</div>
        <div class="mte-none">You can also add boxes yourself with “Scan text” and “+ Text box”.</div>
-       ${asked ? "" : `<button data-a="reset">Translate it now</button>`}`;
+       ${asked ? "" : `<button data-a="reset" class="btn small">Translate it now</button>`}`;
 }
 
 /* the page's size on the screen: fitted into the space, times the zoom */
@@ -2089,14 +2111,14 @@ function card(b, i) {
   return `<div class="mte-card${i === E.sel ? " sel" : ""}${b.hidden ? " hid" : ""}" data-i="${i}">
     <div class="mte-head"><em class="mte-n">${i + 1}</em>
       <input type="text" data-f="who" value="${esc(b.who)}" placeholder="Who says it" aria-label="Who says it">
-      <button data-c="hide" title="${b.hidden ? "Show this box in the reader again" : "Keep the box but don't show it in the reader"}">${b.hidden ? "Show" : "Hide"}</button>
-      <button data-c="del" title="Delete this box">Delete</button></div>
+      <button data-c="hide" class="btn small" title="${b.hidden ? "Show this box in the reader again" : "Keep the box but don't show it in the reader"}">${b.hidden ? "Show" : "Hide"}</button>
+      <button data-c="del" class="btn small danger" title="Delete this box">Delete</button></div>
     <label>Japanese (as read)
       <textarea data-f="src" rows="2" lang="ja" spellcheck="false">${esc(b.src)}</textarea></label>
     <div class="mte-romaji" data-r="romaji" title="How the Japanese is said (romaji)" hidden></div>
     <div class="mte-row">
-      <button data-c="ocr" ${wait ? "disabled" : ""} title="Read the Japanese in this box's place again">Read again</button>
-      <button data-c="tr" ${wait || !b.src.trim() ? "disabled" : ""} title="Translate the Japanese above again">${wait ? "Working…" : "Translate"}</button></div>
+      <button data-c="ocr" class="btn small" ${wait ? "disabled" : ""} title="Read the Japanese in this box's place again">Read again</button>
+      <button data-c="tr" class="btn small${wait ? " busy" : ""}" ${wait || !b.src.trim() ? "disabled" : ""} title="Translate the Japanese above again">${wait ? "Working…" : "Translate"}</button></div>
     <label>Translation
       <textarea data-f="text" rows="3">${esc(b.text)}</textarea></label>
   </div>`;
@@ -2110,10 +2132,11 @@ function styleRow() {
   const s = b.style || {}, o = E.info.options;
   const swatch = (key, [v, label, css]) => `<button class="mte-sw${(s[key] || "") === v ? " on" : ""}" data-o="${key}"
     data-v="${esc(v)}" style="background:${esc(css)}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
-  const flag = (key, label, title) => `<button data-t="${key}" class="${s[key] ? "on" : ""}" title="${title}">${label}</button>`;
+  const flag = (key, label, title) => `<button data-t="${key}" class="btn small${s[key] ? " on" : ""}"
+    aria-pressed="${!!s[key]}" title="${title}" aria-label="${title}">${label}</button>`;
   el.insertAdjacentHTML("beforeend", `<div class="mte-style">
     <div class="mte-row"><span class="mte-lab">Size</span>
-      <button data-c="auto" class="${s.size ? "" : "on"}" title="As large as fits the box">Auto</button>
+      <button data-c="auto" class="btn small${s.size ? "" : " on"}" title="As large as fits the box">Auto</button>
       <input type="range" data-f="size" min="${o.size[0]}" max="${o.size[1]}" step="1" value="${s.size || fitted(E.sel)}" aria-label="Font size">
       <output>${s.size || "Auto"}</output></div>
     <div class="mte-row"><span class="mte-lab">Style</span>
@@ -2121,10 +2144,11 @@ function styleRow() {
       <select data-f="font" aria-label="Font">${o.font.map(([v, label]) =>
         `<option value="${esc(v)}"${(s.font || "") === v ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></div>
     <div class="mte-row"><span class="mte-lab">Align</span>
-      ${o.align.map(([v, label]) => `<button data-o="align" data-v="${esc(v)}" class="${(s.align || "") === v ? "on" : ""}">${esc(label)}</button>`).join("")}</div>
+      ${o.align.map(([v, label]) => `<button data-o="align" data-v="${esc(v)}" class="btn small${(s.align || "") === v ? " on" : ""}"
+        aria-pressed="${(s.align || "") === v}">${esc(label)}</button>`).join("")}</div>
     <div class="mte-row"><span class="mte-lab">Text</span>${o.color.map((c) => swatch("color", c)).join("")}</div>
     <div class="mte-row"><span class="mte-lab">Box</span>${o.bg.map((c) => swatch("bg", c)).join("")}</div>
-    <div class="mte-row"><button data-c="all" title="Give every box on this page this size and style">Use this look for all boxes</button></div>
+    <div class="mte-row"><button data-c="all" class="btn small" title="Give every box on this page this size and style">Use this look for all boxes</button></div>
   </div>`);
 }
 
@@ -2196,6 +2220,8 @@ function onChange(e) {
 /* ---------------- buttons ---------------- */
 
 function onClick(e) {
+  // a click beside a dialog's box closes it (with the kit's x-dialog, that does it too)
+  if (e.target.classList?.contains("modal")) return void (e.target.hidden = true);
   const b = e.target.closest("button");
   if (!b || b.disabled) {
     const el = e.target.closest(".mte-card");
@@ -2222,9 +2248,9 @@ const actions = {
   close, save, undo, reset,
   prev: () => go(-1),
   next: () => go(1),
-  saveclose: async () => { q(".mte-ask").hidden = true; if (await save()) finish(); },
-  discard: () => { q(".mte-ask").hidden = true; E.dirty = false; finish(); },
-  stay: () => { q(".mte-ask").hidden = true; },
+  saveclose: async () => { actions.stay(); if (await save()) finish(); },
+  discard: () => { actions.stay(); E.dirty = false; finish(); },
+  stay: () => { const ask = q('[data-r="ask"]'); if (ask) ask.hidden = true; },
   boxes() {
     const off = E.layer.classList.toggle("mte-off");
     q('[data-a="boxes"]').textContent = off ? "Show boxes" : "Hide boxes";
@@ -2393,16 +2419,17 @@ async function addScan(r) {
 /* ---------------- keys: all of them stay in the editor while it's open ---------------- */
 
 window.addEventListener("keydown", (e) => {
-  if (!E.root || E.root.hidden) return;
+  if (!E.root || E.root.hidden || E.asking) return;  // a question in the app's dialog takes the keys itself
+  const ask = q('[data-r="ask"]'), keys = q('[data-r="keys"]'), asked = ask && !ask.hidden;
+  if (e.key === "Tab" && !keys.hidden) return;  // the kit's dialog keeps the focus in the shortcuts list
   e.stopPropagation();  // not the reader's (arrows turn its pages, Escape leaves it)
   const slider = e.target.type === "range";  // takes the arrow keys itself, nothing else
   const typing = !slider && /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName || "");
   const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
-  const ask = q('[data-r="ask"]'), keys = q('[data-r="keys"]');
   if (e.key === "Escape") {
     e.preventDefault();
     if (!keys.hidden) keys.hidden = true;
-    else if (!ask.hidden) ask.hidden = true;
+    else if (asked) ask.hidden = true;
     else if (E.tool !== "move") { E.tool = "move"; top(); }
     else if (typing) e.target.blur();
     else close();
@@ -2413,7 +2440,7 @@ window.addEventListener("keydown", (e) => {
   } else if (ctrl && key === "z" && !typing) {
     e.preventDefault();
     undo();
-  } else if (typing || ctrl || e.altKey || !ask.hidden) {
+  } else if (typing || ctrl || e.altKey || asked) {
     // typing, the browser's own shortcuts, or the question about unsaved changes: no hotkeys
   } else if (HOTKEYS[key]) {
     e.preventDefault();
