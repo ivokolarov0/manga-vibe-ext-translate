@@ -28,7 +28,6 @@ import base64
 import heapq
 import itertools
 import json
-import queue
 import re
 import threading
 import time
@@ -50,11 +49,12 @@ except ImportError:  # MangaVibe before it had one, or try_pages.py
 HAS_EDITOR = API_VERSION >= 7  # a plugin's own API and script: MangaVibe 2.0.0
 EDIT_LABEL = "Edit translation"  # the reader's button that opens the editor (the script looks for it)
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 DATA_VERSION = 1          # the format of what is saved per page
 SEND_WIDTH = 1600         # pages are shrunk to this width before they go to the PC
 OFFLINE_RETRY = 15        # seconds between tries while the PC can't be reached
 PAGE_TRIES = 2            # a page that fails this often is saved as failed (not tried forever)
+READY_MAX = 2             # pages read ahead and waiting for the LLM (a page being looked at goes past)
 OCR_KEEP = 400            # pages whose read text is kept in memory (full context reads neighbours)
 PAGES_BEFORE = 2          # full context: translated pages sent before the page
 MAX_CHARACTERS = 30       # full context: characters kept in the notes
@@ -139,11 +139,11 @@ class MangaTranslate(Plugin):
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.heap = []                      # (priority, order, book_id, page)
-        self.best = {}                      # (book_id, page) -> best priority queued
-        self.busy = set()                   # (book_id, page) taken by a worker, not saved yet
+        self.heap = []                      # (priority, order, book_id, page); (priority, order) is a rank
+        self.best = {}                      # (book_id, page) -> best rank queued
+        self.busy = {}                      # (book_id, page) taken by a worker, not saved yet -> rank
         self.order = itertools.count()
-        self.handoff = queue.Queue(maxsize=2)  # vision results waiting for the LLM
+        self.ready = {}                     # (book_id, page) -> (vision result, picture) waiting for the LLM
         self.threads = {}                   # "vision" / "llm" -> thread
         self.offline = ""                   # why the PC can't be reached, shown in the reader
         self.last = ""                      # last thing done, for the Settings status line
@@ -268,14 +268,22 @@ class MangaTranslate(Plugin):
         if not pages:
             return
         with self.lock:
-            for p in pages:
+            batch = next(self.order)
+            for i, p in enumerate(pages):
                 key = (book_id, p)
-                if key in self.busy or self.best.get(key, 99) <= priority:
+                # the page you're reading and the ones after it: the newest request goes first (you
+                # may have jumped to another part of the book), its pages in page order. Chapters
+                # and series: in the order they were asked for
+                recent = priority in (NOW, AHEAD)
+                rank = (priority, (-batch, i) if recent else (next(self.order), 0))
+                if key in self.busy:  # read already, maybe waiting for the LLM: it takes it sooner
+                    self.busy[key] = min(self.busy[key], rank)
                     continue
-                self.best[key] = priority
-                # the newest request of the page you're reading goes first; the rest in page order
-                order = -next(self.order) if priority == NOW else next(self.order)
-                heapq.heappush(self.heap, (priority, order, book_id, p))
+                old = self.best.get(key)
+                if old and (old[0] < priority or old[0] == priority and not recent):
+                    continue
+                self.best[key] = rank
+                heapq.heappush(self.heap, (*rank, book_id, p))
             self.start_workers(ctx)
 
     def start_workers(self, ctx):
@@ -284,34 +292,56 @@ class MangaTranslate(Plugin):
         alive = {name: t for name, t in self.threads.items() if t.is_alive()}
         if not alive:
             for key in self.busy:
-                self.best[key] = NOW
-                heapq.heappush(self.heap, (NOW, next(self.order), *key))
+                self.best[key] = (NOW, (next(self.order), 0))
+                heapq.heappush(self.heap, (*self.best[key], *key))
             self.busy.clear()
-            self.handoff = queue.Queue(maxsize=2)
+            self.ready.clear()
         for name, fn in (("vision", self.vision_worker), ("llm", self.llm_worker)):
             if name not in alive:
                 alive[name] = ctx.run_in_thread(fn)
         self.threads = alive
 
     def take(self):
-        """The next page to work on, or None."""
+        """The next page to read, or None. While the LLM is behind (READY_MAX pages read and
+        waiting), only a page someone is looking at is taken: it doesn't wait behind those."""
         with self.lock:
+            full = len(self.ready) >= READY_MAX
             while self.heap:
-                priority, _, book_id, page = heapq.heappop(self.heap)
+                priority, order, book_id, page = self.heap[0]
                 key = (book_id, page)
-                if self.best.get(key) != priority:
-                    continue  # stale: queued again with a better priority, or the queue was stopped
+                if self.best.get(key) != (priority, order):
+                    heapq.heappop(self.heap)  # stale: queued again since, or the queue was stopped
+                    continue
+                if full and priority != NOW:
+                    return None
+                heapq.heappop(self.heap)
                 del self.best[key]
-                self.busy.add(key)
+                self.busy[key] = (priority, order)
                 return key
         return None
 
+    def hand_over(self, key, result, picture):
+        """A page is read: it waits for the LLM."""
+        with self.lock:
+            if key in self.busy:  # not when the queue was started over meanwhile
+                self.ready[key] = (result, picture)
+
+    def next_ready(self):
+        """The read page the LLM translates next: the one someone looks at first, the newest of
+        those first. Returns (key, result, picture) or None."""
+        with self.lock:
+            if not self.ready:
+                return None
+            key = min(self.ready, key=lambda k: self.busy.get(k, (NOW, (0, 0))))
+            return (key, *self.ready.pop(key))
+
     def release(self, key, again=False):
         with self.lock:
-            self.busy.discard(key)
+            self.busy.pop(key, None)
+            self.ready.pop(key, None)
             if again and key not in self.best:  # put it back in front (the PC was away)
-                self.best[key] = NOW
-                heapq.heappush(self.heap, (NOW, -next(self.order), *key))
+                self.best[key] = (NOW, (-next(self.order), 0))
+                heapq.heappush(self.heap, (*self.best[key], *key))
 
     def failed(self, ctx, book, page, key, error):
         """A page went wrong. Try it again later, or save it as failed after PAGE_TRIES."""
@@ -353,12 +383,7 @@ class MangaTranslate(Plugin):
                 self.failed(ctx, book, page, key, e)
                 continue
             self.offline = ""
-            while not ctx.should_stop():  # wait for room: the LLM is behind
-                try:
-                    self.handoff.put((key, result, picture), timeout=1)
-                    break
-                except queue.Full:
-                    pass
+            self.hand_over(key, result, picture)
 
     def read_page_text(self, ctx, book, page):
         """The vision result of one page: from memory when a neighbour's turn already read it."""
@@ -388,10 +413,11 @@ class MangaTranslate(Plugin):
     # --- worker 2: text -> translation (LLM) -------------------------------------------------------
     def llm_worker(self, ctx):
         while not ctx.should_stop():
-            try:
-                key, result, picture = self.handoff.get(timeout=1)
-            except queue.Empty:
+            item = self.next_ready()
+            if item is None:
+                time.sleep(0.2)
                 continue
+            key, result, picture = item
             book_id, page = key
             ctx.db.expire_all()
             book = ctx.db.get(Book, book_id)
